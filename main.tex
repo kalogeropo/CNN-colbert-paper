@@ -456,10 +456,178 @@ To place the late-interaction results in context, we report six first-stage retr
 \paragraph{ColBERT}
 For each of the three backbones of Section~\ref{sec:li} (untuned, medium-tuned and fully tuned), the reference system is ColBERT's own ranking, obtained with PLAID search over the backbone's 4-bit index at depth $k=1000$. This is the MaxSim baseline: it uses the same index and token embeddings as the CNN and differs from it in the aggregation function (and in PLAID's additional candidate pruning).
 
+\paragraph{ColBERT + CNN}
+For each backbone, a CNN is trained on that backbone's similarity matrices and used to re-rank its stage-1 candidate set $\mathcal{C}(q)$ (Section~\ref{sec:method}). The main model is the two-block network of Table~\ref{tab:cnn}. We additionally train three single-block variants with 32, 16 and 8 filters (1,281, 641 and 321 parameters). For the two-block network on the untuned and fully tuned backbones, the training was repeated three times, which lets us observe run-to-run variability. Unless stated otherwise, ``ColBERT + CNN'' refers to the first of these runs (the primary run), which was designated before the repeats.
+%% NOTE (authors): please confirm that the run in recent_models_FinalBosss/ was indeed the first one
+%% trained and was not chosen after seeing the repeats; otherwise describe how it was chosen.
+
+\subsection{Evaluation Protocol}
+\label{sec:protocol}
 
 We report MAP, MRR, P@1, P@5 and P@10. All metrics are computed on rankings of depth 1000; average precision is normalised by the total number of relevant documents of the query, so MAP rewards both early precision and recall within the top 1000. For the CNN, documents that are not in $\mathcal{C}(q)$ cannot be retrieved, so its recall is bounded by that of the candidate generation stage.
 
 With only 15 test queries, differences between systems must be interpreted with care. For every comparison between a CNN and the ColBERT ranking of the same backbone, we therefore compute per-query differences and report (i) a two-sided exact paired randomisation test, which enumerates all $2^{15}$ sign assignments of the per-query differences, and (ii) a 95\% percentile bootstrap interval of the mean difference (10,000 resamples of queries). We also report the number of queries on which the CNN wins, ties and loses. Note that when only four queries differ and all differ in the same direction, the smallest attainable two-sided $p$-value is $2\cdot 2^{-4}=0.125$, so small test sets cannot yield conventional significance for rare top-rank changes. Per-query results are not available for the full-corpus baselines, which are compared on their aggregate scores only.
+
+As described in Section~\ref{sec:training}, the CNN checkpoints were selected with the test queries. All CNN numbers below should therefore be read as optimistic estimates of what a CNN selected on held-out data would achieve.
+
+\subsection{Results}
+\label{sec:results}
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\caption{Effectiveness on the 15 CFC test queries (ranking depth 1000). For each ColBERT backbone, the CNN row is the primary run of the two-block network; the row below gives the range over all three training runs where repeats exist. Best value per column in bold. CNN checkpoints were selected on the test queries (Section~\ref{sec:protocol}).}
+\label{tab:main}
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+Backbone & System & MAP & MRR & P@1 & P@5 & P@10 \\
+\midrule
+\multirow{6}{*}{--} & BM25 & 0.196 & 0.773 & 0.667 & 0.400 & 0.360 \\
+ & TF-IDF & 0.189 & 0.715 & 0.600 & 0.413 & 0.347 \\
+ & BM25 + RM3 & 0.172 & 0.753 & 0.667 & 0.360 & 0.300 \\
+ & QL (Dirichlet) & 0.192 & 0.794 & 0.667 & 0.440 & 0.340 \\
+ & SPLADE & 0.188 & 0.831 & 0.800 & 0.467 & 0.360 \\
+ & BGE-base & \textbf{0.345} & \textbf{0.922} & \textbf{0.867} & \textbf{0.680} & \textbf{0.547} \\
+\midrule
+\multirow{3}{*}{Untuned} & ColBERT & 0.182 & 0.746 & 0.667 & 0.453 & 0.393 \\
+ & ColBERT + CNN & 0.210 & 0.717 & 0.600 & 0.507 & 0.387 \\
+ & \quad range, 3 runs & 0.210--0.222 & 0.717--0.828 & 0.600--0.800 & 0.480--0.507 & 0.367--0.407 \\
+\midrule
+\multirow{2}{*}{Medium-tuned} & ColBERT & 0.304 & 0.910 & \textbf{0.867} & 0.613 & 0.507 \\
+ & ColBERT + CNN & 0.294 & 0.911 & \textbf{0.867} & 0.627 & 0.467 \\
+\midrule
+\multirow{3}{*}{Fully tuned} & ColBERT & 0.294 & 0.778 & 0.600 & 0.587 & 0.480 \\
+ & ColBERT + CNN & 0.300 & 0.913 & \textbf{0.867} & 0.507 & 0.473 \\
+ & \quad range, 3 runs & 0.272--0.300 & 0.908--0.947 & 0.867--0.933 & 0.507--0.507 & 0.393--0.473 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Per-query paired comparison of ColBERT + CNN (primary run) against the ColBERT ranking of the same backbone: mean difference (CNN $-$ ColBERT) and two-sided exact randomisation $p$-value over the 15 test queries.}
+\label{tab:paired}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Backbone & $\Delta$MAP & $\Delta$MRR & $\Delta$P@1 & $\Delta$P@5 & $\Delta$P@10 \\
+\midrule
+Untuned & $+$0.028 & $-$0.030 & $-$0.067 & $+$0.053 & $-$0.007 \\
+ & {\scriptsize ($p$=0.37)} & {\scriptsize ($p$=0.77)} & {\scriptsize ($p$=1.00)} & {\scriptsize ($p$=0.59)} & {\scriptsize ($p$=1.00)} \\
+Medium-tuned & $-$0.011 & $+$0.002 & 0.000 & $+$0.013 & $-$0.040 \\
+ & {\scriptsize ($p$=0.49)} & {\scriptsize ($p$=1.00)} & {\scriptsize ($p$=1.00)} & {\scriptsize ($p$=1.00)} & {\scriptsize ($p$=0.32)} \\
+Fully tuned & $+$0.006 & $+$0.136 & $+$0.267 & $-$0.080 & $-$0.007 \\
+ & {\scriptsize ($p$=0.74)} & {\scriptsize ($p$=0.13)} & {\scriptsize ($p$=0.13)} & {\scriptsize ($p$=0.39)} & {\scriptsize ($p$=1.00)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/cnn_vs_colbert_cf.png}
+\caption{MAP (a) and MRR (b) of ColBERT and ColBERT + CNN (two-block network) on the 15 CFC test queries, for the three ColBERT backbones. Filled circles: primary CNN run; open circles: repeated training runs (two for the untuned and fully tuned backbones, none for the medium-tuned one). Dashed lines: the full-corpus BGE-base and BM25 baselines on the same queries. CNN checkpoints were selected on the test queries, so CNN values are optimistic.}
+\label{fig:results}
+\end{figure*}
+
+Table~\ref{tab:main} reports the effectiveness of all systems, Table~\ref{tab:paired} the paired comparison between each CNN and the ColBERT ranking it re-ranks, and Figure~\ref{fig:results} summarises MAP and MRR together with the run-to-run variability of the CNN.
+
+\paragraph{Effect of the CNN depends on the backbone}
+On the \emph{untuned} backbone, the CNN raises MAP from 0.182 to 0.210 ($+$15\% relative), and every one of the three training runs improves MAP (0.210--0.222). The CNN wins on 9 of the 15 queries and loses on 6; the mean gain is not significant ($p=0.37$; 95\% bootstrap interval $[-0.022, 0.084]$). The re-ranked list moves the untuned model from below BM25, TF-IDF and query likelihood in MAP to above all lexical baselines (BM25: 0.196). Early precision does not improve consistently: MRR falls for the primary run (0.746 to 0.717) but rises for the two repeats (0.827 and 0.828).
+
+On the \emph{medium-tuned} backbone, the CNN reproduces ColBERT's top ranks almost exactly: P@1 is identical on all 15 queries and MRR differs on only two of them (0.910 vs.\ 0.911). MAP and P@10 are slightly lower with the CNN (0.294 vs.\ 0.304 and 0.467 vs.\ 0.507), again without significance.
+
+On the \emph{fully tuned} backbone, the CNN produces the largest change. ColBERT's own ranking has the lowest early precision of the three backbones (MRR 0.778, P@1 0.600), whereas the CNN reaches MRR 0.913 and P@1 0.867. The CNN places a relevant document first on four queries where ColBERT does not, and on none where ColBERT does but the CNN does not; all three training runs reach an MRR of at least 0.908. With only four queries changing, the exact test cannot go below $p=0.125$, which is the value obtained. The gain is confined to the top of the ranking: MAP is essentially unchanged (0.300 vs.\ 0.294), and P@5 decreases (0.507 vs.\ 0.587).
+
+\paragraph{Longer fine-tuning hurts ColBERT's early precision}
+Fine-tuning ColBERT for 1,204 instead of 602 steps does not improve any metric. Relative to the medium-tuned model, the fully tuned model loses the relevant first-ranked document on four queries and gains it on none (MRR 0.778 vs.\ 0.910, P@1 0.600 vs.\ 0.867; $p=0.125$), while MAP stays similar (0.294 vs.\ 0.304). The CNN trained on the fully tuned model's matrices recovers this loss: its top ranks coincide with those of medium-tuned ColBERT (identical P@1 on all queries and MRR 0.913 vs.\ 0.910).
+
+\paragraph{Comparison with full-corpus baselines}
+The strongest system on every metric is the single-vector BGE-base retriever (MAP 0.345, MRR 0.922, P@10 0.547), which is used without any training on CFC. The best ColBERT-based systems match its P@1 (0.867) and come close to its MRR, but remain clearly below it in MAP and P@10. Among the remaining baselines, SPLADE has the highest early precision (MRR 0.831, P@1 0.800) and BM25 the highest MAP (0.196). Both tuned ColBERT backbones, with or without the CNN, outperform all lexical and learned-sparse baselines on every metric except P@1 and MRR of the fully tuned ColBERT ranking.
+
+\subsubsection{Architecture Comparison}
+\label{sec:arch-results}
+
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{MAP and MRR of the CNN architectures on each backbone (mean over training runs; a superscript gives the number of runs where more than one). Two-block: the network of Table~\ref{tab:cnn}; single-block: one $6\times6$ convolution with the given number of filters, followed by global max pooling and a linear layer.}
+\label{tab:arch}
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}lrcccccc@{}}
+\toprule
+ & & \multicolumn{2}{c}{Untuned} & \multicolumn{2}{c}{Medium-tuned} & \multicolumn{2}{c}{Fully tuned} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(l){7-8}
+Architecture & Params & MAP & MRR & MAP & MRR & MAP & MRR \\
+\midrule
+Two-block (32, 16) & 19,745 & \textbf{0.215}$^{3}$ & \textbf{0.790}$^{3}$ & \textbf{0.294} & \textbf{0.911} & \textbf{0.287}$^{3}$ & \textbf{0.923}$^{3}$ \\
+Single-block, 32 & 1,281 & 0.213$^{2}$ & 0.757$^{2}$ & 0.275 & 0.746 & -- & -- \\
+Single-block, 16 & 641 & \textbf{0.215} & 0.730 & 0.282 & 0.776 & 0.262 & 0.862 \\
+Single-block, 8 & 321 & 0.180 & 0.686 & 0.249 & 0.702 & 0.263$^{3}$ & 0.810$^{3}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:arch} compares the two-block network with the three single-block variants. The two-block network has the highest MRR on every backbone and the highest (on the untuned backbone, tied) MAP. Its advantage is largest in MRR on the tuned backbones (0.911 vs.\ at most 0.776 on the medium-tuned backbone, and 0.923 vs.\ at most 0.862 on the fully tuned one). Among the single-block models, the 16- and 32-filter networks perform similarly, and the 8-filter network is the weakest on the untuned and medium-tuned backbones. On the medium-tuned backbone, all single-block networks fall well below the ColBERT ranking in MRR (0.702--0.776 vs.\ 0.910); on the fully tuned backbone they improve on it (0.810 and 0.862 vs.\ 0.778), but by much less than the two-block network.
+%% NOTE (authors): the single-block (32-filter) run on the fully tuned backbone is omitted: its log
+%% (largetuned_CNN/CNN_BASELINE_LARGETUNED_arcade.txt) states the two-block architecture although it is
+%% stored as the 'arcade' model. Please check which architecture it actually is and add it if possible.
+
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{When does learned aggregation help?}
+The results suggest that the value of replacing MaxSim with a learned function depends on the state of the similarity matrices. When the backbone is not adapted to the collection, the matrices are noisy, and the row maxima that MaxSim sums are often produced by generic or spurious matches. In this setting the CNN improves MAP consistently across runs, which is compatible with it learning to discount isolated high-similarity cells and to favour coherent regions of matches. When the backbone is well adapted (medium-tuned), the row maxima are already reliable, and the CNN, trained only on these matrices, largely reproduces MaxSim's ranking. The fully tuned backbone shows a third situation: its similarities are informative, but MaxSim turns them into a worse ranking at the top than that of the less-trained model. That a 20-thousand-parameter network trained on the same matrices restores the medium-tuned ranking at the top indicates that the relevant documents are still distinguishable in the fully tuned model's matrices, and that the drop in early precision is, at least in part, a failure of the fixed aggregation rather than of the representations. Because our fine-tuning used a very small collection and a learning-rate schedule whose warm-up was not completed (Section~\ref{sec:li}), we do not attribute the fully tuned model's behaviour to a specific cause such as over-fitting; establishing that cause requires more training configurations than we evaluated.
+
+\paragraph{Early precision versus depth}
+On the tuned backbones the CNN improves or preserves the first positions of the ranking but does not improve, and sometimes lowers, P@5, P@10 and MAP. Two properties of the training setup favour this behaviour. First, the CNN is trained as a pointwise classifier with one negative per positive, which rewards a sharp separation between clearly relevant and clearly non-relevant matrices but does not ask for a consistent ordering among the many moderately relevant documents that CFC queries have. Second, the CNN reduces each matrix to the strongest responses of 16 pattern detectors (global max pooling), which favours documents with one highly salient region of matches; such documents are likely to be the most relevant ones, but the measure is less informative for documents that are relevant through several weaker matches. Pairwise or listwise objectives and pooling operators that also count how often a pattern occurs are therefore natural next steps.
+
+\paragraph{Model capacity and receptive field}
+The architecture comparison shows that the gains require more than a single convolution. The single-block networks see only $6\times6$ windows before global pooling, i.e., at most six consecutive query or document tokens, whereas the two-block network's units see $19\times19$ windows. The clearest difference between the two families is in MRR on the tuned backbones, i.e., exactly where phrase-level and proximity evidence should matter most for deciding which document goes first. This is consistent with the motivation of Section~\ref{sec:prelim} that relevant structure in the matrix extends beyond individual cells, although our experiments do not isolate the effect of the receptive field from that of the number of parameters.
+
+\paragraph{Position relative to stronger retrievers}
+The single-vector BGE-base model outperforms every ColBERT-based system in MAP and P@10 on this collection. Its advantage is already present before any re-ranking and is not closed by the CNN, so it reflects the quality of the underlying representations rather than the aggregation step: ColBERT starts from an MS MARCO checkpoint and is adapted with a few thousand CFC triplets, whereas BGE is a much more recent general-purpose embedder. The CNN is designed to improve the aggregation of whatever late-interaction model it is attached to, and the results indicate that its benefit is complementary to, not a substitute for, a strong encoder. Applying it to stronger multi-vector models, such as those discussed in Section~\ref{sec:related}, is the most direct way to test whether learned aggregation also helps when the representations are competitive.
+
+\paragraph{Cost}
+The two-block CNN has 19,745 parameters, more than 5,000 times fewer than the BERT-base encoder of ColBERT (about 110 million \citep{bert}). It re-uses the token embeddings already stored in the index and requires no transformer pass over the documents at re-ranking time. We did not measure wall-clock latency in this study, so we make no quantitative claim about speed beyond these parameter counts.
+
+\section{Conclusions, Limitations and Future Work}
+\label{sec:conclusion}
+
+This paper investigated whether the token-level similarity matrix that ColBERT computes for every query--document pair contains relevance information that MaxSim aggregation does not use. We treated the matrix as an image and trained a small convolutional network to score it, keeping the ColBERT encoder and its compressed index frozen, and evaluated the approach on the Cystic Fibrosis collection with three ColBERT backbones that differ in how much they were adapted to the collection.
+
+Three findings emerge. First, the effect of learned aggregation depends on the backbone: the CNN improved MAP on an untuned ColBERT model in every training run, reproduced the ranking of a well-tuned model, and recovered the early precision lost by a model fine-tuned for longer (MRR from 0.778 to 0.913, P@1 from 0.600 to 0.867). Second, these gains require a network with two convolutional blocks; single-block networks with a few hundred to about a thousand parameters do not achieve them. Third, the gains concentrate at the top of the ranking and do not translate into higher MAP on tuned backbones, and a strong single-vector retriever (BGE-base) remains more effective than every ColBERT-based system on this collection. Overall, the results support the view that ColBERT's similarity matrices carry exploitable structure, while showing that a learned scorer is most useful when the backbone's similarities are noisy or poorly aggregated by MaxSim.
+
+\subsection{Limitations}
+\label{sec:limitations}
+
+\begin{itemize}
+    \item \textbf{Small test set.} All results are based on 15 test queries. None of the differences between a CNN and the corresponding ColBERT ranking reaches conventional statistical significance, and run-to-run variability of the CNN (e.g., an MRR range of 0.717--0.828 over three runs on the untuned backbone) is of the same order as several of the reported differences.
+    \item \textbf{Checkpoint selection on the test queries.} The evaluated CNN checkpoints were chosen from the last 20--50 epochs of each run by their MAP and MRR on the test queries. The CNN results are therefore optimistic.
+    \item \textbf{Fine-tuning data overlapping the test queries.} The triplets used to fine-tune the medium-tuned and fully tuned ColBERT backbones were derived from the relevance judgements of all 100 CFC queries, including the 15 test queries. The absolute effectiveness of both tuned backbones, and of the CNNs trained on their matrices, is therefore also optimistic; the untuned backbone and the full-corpus baselines are not affected.
+    \item \textbf{Single collection.} CFC is small, old and domain-specific, with many relevant documents per query. Whether the findings transfer to larger collections and to shorter relevance lists is untested.
+    \item \textbf{Candidate sets.} The CNN re-ranks the stage-1 candidate set, whereas the ColBERT ranking additionally applies PLAID's pruning; differences between them are therefore not due to the aggregation function alone, although both use the same index and embeddings.
+    \item \textbf{No latency measurements.} Efficiency is argued from parameter counts only.
+\end{itemize}
+
+\subsection{Future Work}
+
+The most immediate step is to repeat the evaluation with a protocol that removes the two sources of optimism above: ColBERT fine-tuned only on training queries, CNN checkpoints selected on held-out queries, and query-level cross-validation over all 100 CFC queries to obtain a larger effective test set. Beyond CFC, we plan to evaluate the approach on larger and more recent benchmarks, including biomedical ones, and to attach the CNN to stronger multi-vector retrievers. On the modelling side, pairwise or listwise training objectives, pooling that accounts for how often a pattern occurs, and score fusion between the CNN and MaxSim may extend the early-precision gains deeper into the ranking. Finally, because the CNN is several orders of magnitude cheaper than LLM-based re-rankers, it is a natural candidate for an intermediate stage that narrows the candidate list before an expensive re-ranker.
+
+
+%% The Appendices part is started with the command \appendix;
+%% appendix sections are then done as normal sections
+\appendix
+\section{Example Appendix Section}
+\label{app1}
+
+Appendix text.
+
+%% For citations use: 
+%%       \citet{<label>} ==> Lamport (1994)
+%%       \citep{<label>} ==> (Lamport, 1994)
+%%
+Example citation, See \citet{lamport94}.
 
 %% If you have bib database file and want bibtex to generate the
 %% bibitems, please use
